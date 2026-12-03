@@ -1,5 +1,5 @@
 /*
- * Suivi des cours – liaison entre une page de cours et l'application de suivi de Pierrick Briand (version 4.6.6).
+ * Suivi des cours – liaison entre une page de cours et l'application de suivi de Pierrick Briand (version 4.7.0).
  * À appeler en tête de page (avant le code du cours) :
  *   <script src="https://pierrickbriand.github.io/outils-ia-pedagogie/suivi/suivi.js"></script>
  * Ce que fait ce script, sans rien changer au cours lui-même :
@@ -37,6 +37,7 @@
  *  – version 3.8 : fenêtres au bandeau de l’Atelier du formateur (bleu clair et dessin) sur les pages à la charte Poppins ; les autres chartes ne changent pas.
  *  – 4.5.4 : textes plus courts dans « Qui êtes-vous ? » (introduction et e-mail) ; après « Prévenir mon enseignant », le message ne promet plus que l'étudiant peut travailler (certains cours exigent un nom de la liste). Aucun changement de fonctionnement.
  *  – 4.6.4 : sur téléphone (600 px et moins), les boutons du bas (« Mes notes », « ← Mes cours ») se posent juste au-dessus de la barre du bas du cours, à sa hauteur réelle (deux lignes comprises), au lieu d'un décalage fixe de 72 px qui la chevauchait ; sans barre (écran de départ), ils se posent près du bord.
+ *  – 4.7.0 : « Mes notes » : sous une note qui a une copie annotée (champs « code » et « copie » de l’Atelier 5.269.0), un bouton « Voir ma copie annotée » télécharge le PDF. L’Atelier ne le remet qu’à l’étudiant identifié, note publiée ; sans réponse valable, un message dit que la copie n’est pas disponible. Les cours à compte par e-mail la trouvent dans « Mon compte ».
  *  – 4.6.6 : étudiant connecté par son compte : plus jamais la liste des noms à sa place. Le 25 novembre, l’Atelier était occupé par les inscriptions d’une classe entière : la reconnaissance, tentée une seule fois, échouait et « Qui êtes-vous ? » s’ouvrait. Elle réessaie maintenant seule, sans fenêtre. Dans un cours à compte par e-mail (drapeau « compte » de la liste, Atelier 5.257.0), un étudiant sans nom voit un renvoi vers « Mon compte », la liste restant en second choix.
  *  – 4.6.5 : l’appel se ferme seul (Atelier 5.246.0). Dans les deux dernières minutes, le bandeau d’appel de l’étudiant qui ne s’est pas encore signalé passe à l’orange avec un compte à rebours, recalé à chaque relecture sur le temps restant donné par l’Atelier (jamais sur l’horloge de l’appareil). Un étudiant déjà signalé ne voit rien.
  *  – 4.6.3 : étudiant à compte par e-mail : une seule pastille « ← Mes cours » (avec un point quand une nouvelle note est publiée) ; « Mes notes » et le prénom ne sont plus dans le cours, les notes se lisent sur « Mon compte ». Les autres cours gardent la carte de 4.6.2.
@@ -474,10 +475,29 @@
         (notes.length ? notes.map(function (n) {
           return '<div class="n"><div>' + esc(n.livrable) + '</div><div class="v">' + nombre(n.note) + ' / ' + nombre(n.sur) + '</div>' +
             (n.detail && n.detail.length ? '<table class="crit">' + n.detail.map(function (d) { return '<tr><td>' + esc(d.critere) + '</td><td class="pt">' + (d.points === null ? '–' : (d.max === null && d.points > 0 ? '+' : '') + nombre(d.points)) + (d.max === null ? '' : ' / ' + nombre(d.max)) + '</td></tr>'; }).join('') + '</table>' : '') +
-            (n.commentaire ? '<div style="white-space:pre-wrap;margin-top:4px">' + esc(String(n.commentaire).replace(/^'/, '')) + '</div>' : '') + '</div>';
+            (n.commentaire ? '<div style="white-space:pre-wrap;margin-top:4px">' + esc(String(n.commentaire).replace(/^'/, '')) + '</div>' : '') +
+            (n.copie && n.code ? '<div style="margin-top:8px"><button class="l" type="button" data-copie="' + esc(n.code) + '">Voir ma copie annotée</button></div>' : '') + '</div>';
         }).join('') : '<p>Aucune note publiée pour l’instant. Elles apparaîtront ici dès que votre enseignant les aura publiées.</p>') +
         '<p class="p">Connecté en tant que ' + esc(String(L.label || r.prenom || '').replace(/\.$/, '')) + '. <button class="l" type="button" data-a="pasmoi">Ce n’est pas moi</button> ·' + lienDonnees() + '</p><div class="m" aria-live="polite"></div><button class="b s" type="button">Fermer</button>');
       v.querySelector('.b').onclick = fermer;
+      // 4.7.0 : copie annotée. Le PDF vient de l'Atelier, qui ne le donne qu'à l'étudiant identifié ; il se télécharge (jamais d'onglet à ouvrir).
+      Array.prototype.forEach.call(v.querySelectorAll('[data-copie]'), function (bc) {
+        bc.onclick = function () {
+          var m = v.querySelector('.m'), M2 = lire(), secret = M2.c || M2.e || '';
+          var dire2 = function (t) { if (m) m.textContent = t; };
+          if (!secret) return dire2('La copie annotée n’est pas disponible pour l’instant.');
+          dire2('Ouverture de la copie…');
+          lireGet('copie=' + encodeURIComponent(secret) + '&app=' + encodeURIComponent(C().app_id || '') + '&livrable=' + encodeURIComponent(bc.getAttribute('data-copie'))).then(function (rep) {
+            if (!rep || !rep.ok || !rep.pdf) throw new Error('indisponible');
+            var bin = atob(rep.pdf), oc = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) oc[i] = bin.charCodeAt(i);
+            var url = URL.createObjectURL(new Blob([oc], { type: 'application/pdf' })), a = document.createElement('a');
+            a.href = url; a.download = String(rep.nom || 'Copie annotée.pdf').replace(/[\\\/:*?"<>|]/g, '-'); document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+            dire2('Copie annotée téléchargée.');
+          }).catch(function () { dire2('La copie annotée n’est pas disponible pour l’instant. Réessayez plus tard.'); });
+        };
+      });
       // Version 3.5 : mauvais nom choisi (ou ordinateur partagé) : le nom est libéré s'il a été choisi depuis peu, sinon l'enseignant est prévenu.
       v.querySelector('[data-a="pasmoi"]').onclick = function () { pasMoi(msg); };
       v.onclick = function (e) { if (e.target === v) fermer(); };

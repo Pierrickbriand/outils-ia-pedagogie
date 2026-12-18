@@ -1,5 +1,5 @@
 /*
- * Suivi des cours – liaison entre une page de cours et l'application de suivi de Pierrick Briand (version 4.7.0).
+ * Suivi des cours – liaison entre une page de cours et l'application de suivi de Pierrick Briand (version 4.7.1).
  * À appeler en tête de page (avant le code du cours) :
  *   <script src="https://pierrickbriand.github.io/outils-ia-pedagogie/suivi/suivi.js"></script>
  * Ce que fait ce script, sans rien changer au cours lui-même :
@@ -37,6 +37,8 @@
  *  – version 3.8 : fenêtres au bandeau de l’Atelier du formateur (bleu clair et dessin) sur les pages à la charte Poppins ; les autres chartes ne changent pas.
  *  – 4.5.4 : textes plus courts dans « Qui êtes-vous ? » (introduction et e-mail) ; après « Prévenir mon enseignant », le message ne promet plus que l'étudiant peut travailler (certains cours exigent un nom de la liste). Aucun changement de fonctionnement.
  *  – 4.6.4 : sur téléphone (600 px et moins), les boutons du bas (« Mes notes », « ← Mes cours ») se posent juste au-dessus de la barre du bas du cours, à sa hauteur réelle (deux lignes comprises), au lieu d'un décalage fixe de 72 px qui la chevauchait ; sans barre (écran de départ), ils se posent près du bord.
+ *  – 4.7.1 : compte d’essai du formateur : à la connexion, l’Atelier (5.348.0) lui envoie sa propre liste de la classe (son nom et deux
+ *    coéquipiers fictifs) ; elle remplace la liste publique dans les champs du groupe, pour ce seul navigateur. Rien ne change pour les étudiants.
  *  – 4.7.0 : « Mes notes » : sous une note qui a une copie annotée (champs « code » et « copie » de l’Atelier 5.269.0), un bouton « Voir ma copie annotée » télécharge le PDF. L’Atelier ne le remet qu’à l’étudiant identifié, note publiée ; sans réponse valable, un message dit que la copie n’est pas disponible. Les cours à compte par e-mail la trouvent dans « Mon compte ».
  *  – 4.6.6 : étudiant connecté par son compte : plus jamais la liste des noms à sa place. Le 25 novembre, l’Atelier était occupé par les inscriptions d’une classe entière : la reconnaissance, tentée une seule fois, échouait et « Qui êtes-vous ? » s’ouvrait. Elle réessaie maintenant seule, sans fenêtre. Dans un cours à compte par e-mail (drapeau « compte » de la liste, Atelier 5.257.0), un étudiant sans nom voit un renvoi vers « Mon compte », la liste restant en second choix.
  *  – 4.6.5 : l’appel se ferme seul (Atelier 5.246.0). Dans les deux dernières minutes, le bandeau d’appel de l’étudiant qui ne s’est pas encore signalé passe à l’orange avec un compte à rebours, recalé à chaque relecture sur le temps restant donné par l’Atelier (jamais sur l’horloge de l’appareil). Un étudiant déjà signalé ne voit rien.
@@ -290,7 +292,7 @@
     };
   }
   function montrerCode(r, avecMail) {
-    var L = lire(); L.c = r.code; L.label = r.label; if (r.promo) L.p = r.promo; L.infoPg = 1; L.infoCp = 1; delete L.absent; ecrire(L);
+    var L = lire(); L.c = r.code; L.label = r.label; if (r.promo) L.p = r.promo; classeEssai(L, r); L.infoPg = 1; L.infoCp = 1; delete L.absent; ecrire(L);
     var v = fenetre('<h2>Bienvenue, ' + esc(String(r.label).split(' ')[0]) + '</h2><p>Votre code personnel :</p><div class="code">' + esc(r.code) + '</div>' +
       '<p class="p">' + (avecMail ? 'Il vient de vous être envoyé par e-mail. ' : 'Notez-le : il vous sera demandé sur un autre appareil. ') + 'Ce navigateur s’en souviendra. Il protège vos notes : ne le partagez pas.</p>' +
       '<div class="actions" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="l" type="button" data-a="copier">Copier</button><button class="l" type="button" data-a="telecharger">Télécharger</button></div>' +
@@ -369,7 +371,7 @@
   var REFUS = false;
   function identiteRefusee() {
     if (REFUS || TEST) return; REFUS = true;
-    var M = lire(); delete M.c; delete M.e; delete M.cNeuf; delete M.label; delete M.vu; delete M.copieOk; ecrire(M);
+    var M = lire(); delete M.c; delete M.e; delete M.cNeuf; delete M.label; delete M.classe; delete M.vu; delete M.copieOk; ecrire(M);
     delete q.e; retirerC();
     CP.pret = true; CP.verifiee = true; ATL.ok = true; publier();
     var v = fenetre('<h2>Choisissez de nouveau votre nom</h2><p class="p">Votre nom a été libéré, ou votre code n’est plus reconnu pour ce cours. Votre travail reste enregistré sur cet appareil.</p>' +
@@ -378,18 +380,24 @@
   }
   function verifierCode(code, interactif) {
     return poster({ action: 'code', app: C().app_id, code: code }).then(function (r) {
-      if (r && r.ok) { var L = lire(); L.c = code; L.label = r.label; if (r.promo) L.p = r.promo; delete L.cNeuf; delete L.absent; ecrire(L); var a = adresseSansC(); if (a) location.replace(a); else location.reload(); return; }
+      if (r && r.ok) { var L = lire(); L.c = code; L.label = r.label; if (r.promo) L.p = r.promo; classeEssai(L, r); delete L.cNeuf; delete L.absent; ecrire(L); var a = adresseSansC(); if (a) location.replace(a); else location.reload(); return; }
       if (!interactif && r) retirerC();
       if (interactif) msg(r && r.err === 'patienter' ? 'Trop d’essais en peu de temps. Réessayez dans une demi-heure.' : 'Ce code n’est pas reconnu pour ce cours.');
     }).catch(function () { if (interactif) msg('Impossible pour l’instant. Vérifiez votre connexion.'); });
   }
 
   /* ---------- Noms proposés dans les champs du groupe ---------- */
+  // 4.7.1 : liste propre au compte d'essai du formateur, reçue à la connexion (champ « classe » de l'action « code »). Un étudiant n'en reçoit jamais.
+  function classeEssai(L, r) {
+    var k = r && Array.isArray(r.classe) ? r.classe.map(function (x) { return String(x || '').slice(0, 80); }).filter(String).slice(0, 8) : [];
+    if (k.length) L.classe = k; else delete L.classe;
+  }
   function suggestions() {
-    if (!LISTE || !LISTE.length || !document.getElementById('bt-m0')) return;
+    var K = lire().classe, noms = Array.isArray(K) && K.length && (lire().c || lire().e) ? K : (LISTE || []).map(function (x) { return x.label; });
+    if (!noms.length || !document.getElementById('bt-m0')) return;
     if (!document.getElementById('suivi-classe')) {
       var dl = document.createElement('datalist'); dl.id = 'suivi-classe';
-      dl.innerHTML = LISTE.map(function (x) { return '<option value="' + esc(x.label) + '">'; }).join('');
+      dl.innerHTML = noms.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
       document.body.appendChild(dl);
     }
     for (var i = 0; i < 8; i++) { var f = document.getElementById('bt-m' + i); if (f) f.setAttribute('list', 'suivi-classe'); }
@@ -514,7 +522,7 @@
     if (!window.confirm('Vous déconnecter de ce nom\u00a0? Si vous l’avez choisi par erreur ces derniers jours, il sera libéré pour son vrai titulaire.')) return;
     dire = dire || function (t) { var m = fenetre('<h2>Déconnexion</h2><p>' + esc(t) + '</p>'); return m; };
     var code = lire().c;
-    var sortir = function (t) { var M3 = lire(); delete M3.c; delete M3.label; delete M3.e; delete M3.vu; delete M3.copieOk; ecrire(M3); dire(t); setTimeout(function () { location.reload(); }, 2500); };
+    var sortir = function (t) { var M3 = lire(); delete M3.c; delete M3.label; delete M3.classe; delete M3.e; delete M3.vu; delete M3.copieOk; ecrire(M3); dire(t); setTimeout(function () { location.reload(); }, 2500); };
     if (!code) return sortir('Vous êtes déconnecté.');
     poster({ action: 'liberer', app: C().app_id, code: code }).then(function (r) {
       sortir(r && r.ok && r.libere ? 'Nom libéré. Choisissez maintenant votre vrai nom.' : r && r.ok ? 'Vous êtes déconnecté. Votre enseignant est prévenu et vérifiera.' : 'Vous êtes déconnecté. Prévenez votre enseignant si vous aviez choisi un mauvais nom.');
@@ -780,7 +788,7 @@
     var n = 0;
     (function essai() {
       poster({ action: 'code', app: C().app_id, code: cc }).then(function (r) {
-        if (r && r.ok) { var M = lire(); M.c = cc; M.label = r.label; if (r.promo) M.p = r.promo; delete M.absent; delete M.autoEssai; ecrire(M); location.reload(); return; }
+        if (r && r.ok) { var M = lire(); M.c = cc; M.label = r.label; if (r.promo) M.p = r.promo; classeEssai(M, r); delete M.absent; delete M.autoEssai; ecrire(M); location.reload(); return; }
         if (r && r.err === 'code inconnu') { var M2 = lire(); M2.autoEssai = Date.now(); ecrire(M2); AUTO = false; sansNom(); return; } // refus définitif : ce compte n'est pas dans la liste du cours
         throw 0; // « occupé », « patienter », réponse vide : l'Atelier n'a pas tranché
       }).catch(function () {
